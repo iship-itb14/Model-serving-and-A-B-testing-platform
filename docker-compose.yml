@@ -1,0 +1,106 @@
+# Local environment that mirrors the cluster (proposal Section 6): PostgreSQL, Redis and the Pub/Sub
+# emulator stand in for Cloud SQL, Memorystore and Pub/Sub; model files live on a shared volume
+# (file://) instead of Cloud Storage; the management API runs serving versions as local processes
+# instead of Kubernetes Deployments (same serving code).
+#
+#   docker compose up -d --build
+#   router: http://localhost:8000   management: http://localhost:8001   dashboard: http://localhost:8501
+#
+# Tests only need `docker compose up -d postgres redis`.
+
+x-env: &env
+  MODELGATE_DATABASE_URL: postgresql://modelgate:modelgate@postgres:5432/modelgate
+  MODELGATE_REDIS_URL: redis://redis:6379/0
+  MODELGATE_GCP_PROJECT: modelgate-local
+  PUBSUB_EMULATOR_HOST: pubsub:8085
+  MODELGATE_STORAGE_ROOT: file:///data/store
+  MODELGATE_MANAGEMENT_URL: http://management:8001
+  MODELGATE_LOG_LEVEL: INFO
+
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: modelgate
+      POSTGRES_PASSWORD: modelgate
+      POSTGRES_DB: modelgate
+    ports: ["5432:5432"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U modelgate"]
+      interval: 2s
+      retries: 30
+    volumes: [pgdata:/var/lib/postgresql/data]
+
+  redis:
+    image: redis:7-alpine
+    # No persistence (like Memorystore Basic's default): the management API's reconcile loop restores keys.
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    ports: ["6379:6379"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      retries: 30
+
+  pubsub:
+    image: gcr.io/google.com/cloudsdktool/google-cloud-cli:emulators
+    command: ["gcloud", "beta", "emulators", "pubsub", "start", "--host-port=0.0.0.0:8085",
+              "--project=modelgate-local"]
+    ports: ["8085:8085"]
+
+  pubsub-setup:
+    build: { context: ., dockerfile: docker/Dockerfile, args: { SERVICE: pubsub-setup, EXTRAS: consumer } }
+    environment: *env
+    depends_on: [pubsub]
+    restart: "no"
+
+  management:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+      # Local deployer runs serving processes inside this container, so it needs serving deps too.
+      args: { SERVICE: management, EXTRAS: "management,serving" }
+    environment:
+      <<: *env
+      MODELGATE_DEPLOYER: local
+      MODELGATE_LOCAL_SERVING_HOST: management
+    ports: ["8001:8001"]
+    volumes: [store:/data]
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+
+  router:
+    build: { context: ., dockerfile: docker/Dockerfile, args: { SERVICE: router, EXTRAS: router } }
+    environment: *env
+    ports: ["8000:8000"]
+    depends_on:
+      redis: { condition: service_healthy }
+      pubsub-setup: { condition: service_completed_successfully }
+
+  consumer:
+    build: { context: ., dockerfile: docker/Dockerfile, args: { SERVICE: consumer, EXTRAS: consumer } }
+    environment: *env
+    restart: unless-stopped
+    depends_on:
+      postgres: { condition: service_healthy }
+      pubsub-setup: { condition: service_completed_successfully }
+
+  analytics:
+    build: { context: ., dockerfile: docker/Dockerfile, args: { SERVICE: analytics-loop, EXTRAS: analytics } }
+    environment:
+      <<: *env
+      MODELGATE_ANALYTICS_INTERVAL_S: "60"
+      MODELGATE_DRIFT_WINDOW_MINUTES: "10"
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  dashboard:
+    build: { context: ., dockerfile: docker/Dockerfile, args: { SERVICE: dashboard, EXTRAS: dashboard } }
+    environment: *env
+    ports: ["8501:8501"]
+    depends_on:
+      postgres: { condition: service_healthy }
+
+volumes:
+  pgdata: {}
+  store: {}

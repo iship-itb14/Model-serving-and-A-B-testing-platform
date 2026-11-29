@@ -1,0 +1,49 @@
+# Single replica on purpose: it runs the reconcile loop and in-process deploy workers. PostgreSQL
+# advisory locks keep concurrent writers safe, but one owner of deploy workers is simpler to reason
+# about. Recreate strategy avoids two overlapping instances during rollouts.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: modelgate-management
+  namespace: modelgate
+  labels: {app: modelgate-management}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app: modelgate-management}
+  template:
+    metadata:
+      labels: {app: modelgate-management}
+    spec:
+      serviceAccountName: modelgate-management
+      securityContext: {runAsNonRoot: true, runAsUser: 10001}
+      containers:
+        - name: management
+          image: modelgate-management
+          ports: [{name: http, containerPort: 8001}]
+          envFrom:
+            - configMapRef: {name: modelgate-config}
+            - secretRef: {name: modelgate-db}
+          resources:
+            requests: {cpu: 500m, memory: 1Gi}
+            limits: {cpu: 500m, memory: 1Gi}
+          readinessProbe:
+            httpGet: {path: /health/ready, port: http}
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: {path: /health, port: http}
+            periodSeconds: 10
+            initialDelaySeconds: 20
+          securityContext: {allowPrivilegeEscalation: false}
+---
+# Internal only. Reach it with: kubectl -n modelgate port-forward svc/modelgate-management 8001
+apiVersion: v1
+kind: Service
+metadata:
+  name: modelgate-management
+  namespace: modelgate
+spec:
+  type: ClusterIP
+  selector: {app: modelgate-management}
+  ports: [{name: http, port: 8001, targetPort: http}]

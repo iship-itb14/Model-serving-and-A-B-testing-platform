@@ -1,0 +1,15 @@
+.git
+.github
+**/__pycache__
+**/*.pyc
+.pytest_cache
+.ruff_cache
+artifacts
+results
+data
+tests
+loadtest
+infra
+k8s
+docs
+*.egg-info

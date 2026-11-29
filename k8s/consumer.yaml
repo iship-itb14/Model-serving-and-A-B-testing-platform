@@ -1,0 +1,29 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: modelgate-consumer
+  namespace: modelgate
+  labels: {app: modelgate-consumer}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: modelgate-consumer}
+  template:
+    metadata:
+      labels: {app: modelgate-consumer}
+    spec:
+      serviceAccountName: modelgate-app
+      # On SIGTERM the consumer stops pulling and drains its in-memory batch; anything not committed
+      # in time is redelivered by Pub/Sub (acks happen only after commit).
+      terminationGracePeriodSeconds: 45
+      securityContext: {runAsNonRoot: true, runAsUser: 10001}
+      containers:
+        - name: consumer
+          image: modelgate-consumer
+          envFrom:
+            - configMapRef: {name: modelgate-config}
+            - secretRef: {name: modelgate-db}
+          resources:
+            requests: {cpu: 500m, memory: 1Gi}
+            limits: {cpu: 500m, memory: 1Gi}
+          securityContext: {allowPrivilegeEscalation: false}

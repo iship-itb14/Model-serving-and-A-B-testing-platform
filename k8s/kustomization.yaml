@@ -1,0 +1,20 @@
+# kubectl apply -k k8s/   (deploy.sh sets the image names/tags below with `kustomize edit set image`)
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: modelgate
+resources:
+  - namespace.yaml
+  - serviceaccounts.yaml
+  - rbac.yaml
+  - configmap.yaml
+  - router.yaml
+  - management.yaml
+  - consumer.yaml
+  - dashboard.yaml
+  - cronjobs.yaml
+images:
+  - name: modelgate-router
+  - name: modelgate-management
+  - name: modelgate-consumer
+  - name: modelgate-dashboard
+  - name: modelgate-analytics

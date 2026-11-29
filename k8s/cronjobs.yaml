@@ -1,0 +1,59 @@
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: modelgate-drift-job
+  namespace: modelgate
+spec:
+  schedule: "*/5 * * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 240
+      template:
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          securityContext: {runAsNonRoot: true, runAsUser: 10001}
+          containers:
+            - name: drift
+              image: modelgate-analytics
+              env: [{name: MODELGATE_SERVICE, value: drift-job}]
+              envFrom:
+                - configMapRef: {name: modelgate-config}
+                - secretRef: {name: modelgate-db}
+              resources:
+                requests: {cpu: 500m, memory: 1Gi}
+                limits: {cpu: 500m, memory: 1Gi}
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: modelgate-ab-job
+  namespace: modelgate
+spec:
+  schedule: "*/5 * * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 240
+      template:
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          securityContext: {runAsNonRoot: true, runAsUser: 10001}
+          containers:
+            - name: ab
+              image: modelgate-analytics
+              env: [{name: MODELGATE_SERVICE, value: ab-job}]
+              envFrom:
+                - configMapRef: {name: modelgate-config}
+                - secretRef: {name: modelgate-db}
+              resources:
+                requests: {cpu: 500m, memory: 1Gi}
+                limits: {cpu: 500m, memory: 1Gi}

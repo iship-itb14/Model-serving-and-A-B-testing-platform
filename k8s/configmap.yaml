@@ -1,0 +1,23 @@
+# Non-secret configuration. deploy.sh replaces the UPPERCASE placeholders from setup.sh outputs.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: modelgate-config
+  namespace: modelgate
+data:
+  MODELGATE_GCP_PROJECT: PROJECT_ID
+  MODELGATE_REDIS_URL: redis://REDIS_HOST:6379/0
+  MODELGATE_STORAGE_ROOT: gs://BUCKET_NAME
+  MODELGATE_DEPLOYER: kubernetes
+  MODELGATE_K8S_NAMESPACE: modelgate
+  MODELGATE_SERVING_IMAGE: SERVING_IMAGE
+  MODELGATE_SERVING_SERVICE_ACCOUNT: modelgate-serving
+  MODELGATE_SERVING_CPU: 500m
+  MODELGATE_SERVING_MEMORY: 1Gi
+  # Set MAX_REPLICAS > 1 to give every serving version a CPU-based HorizontalPodAutoscaler.
+  MODELGATE_SERVING_MIN_REPLICAS: "1"
+  MODELGATE_SERVING_MAX_REPLICAS: "1"
+  MODELGATE_MANAGEMENT_URL: http://modelgate-management.modelgate.svc.cluster.local:8001
+  MODELGATE_DRIFT_WINDOW_MINUTES: "15"
+  MODELGATE_AUTO_ROLLBACK: "false"
+  MODELGATE_LOG_LEVEL: INFO

@@ -1,0 +1,37 @@
+# The management API may manage serving Deployments/Services in its own namespace, and read pod
+# status to report deploy failures. Nothing cluster-wide.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: modelgate-deployer
+  namespace: modelgate
+rules:
+  - apiGroups: ["apps"]
+    resources: ["deployments"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+  - apiGroups: ["apps"]
+    resources: ["deployments/status"]
+    verbs: ["get"]
+  - apiGroups: [""]
+    resources: ["services"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["autoscaling"]
+    resources: ["horizontalpodautoscalers"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: modelgate-deployer
+  namespace: modelgate
+subjects:
+  - kind: ServiceAccount
+    name: modelgate-management
+    namespace: modelgate
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: modelgate-deployer
