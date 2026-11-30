@@ -2,7 +2,7 @@
 
 Environment: one 2-vCPU Linux machine running the client, router, serving processes, PostgreSQL 16
 and Redis 7 together (`python -m modelgate.tools.dev_stack`). Every number below comes from the CLI
-tools in this repo; the raw outputs are in `results/` when you run them yourself.
+tools in this repo; running them writes raw outputs to `results/` (gitignored, so not committed).
 
 ## Models (offline, 2,113-row labeled hold-out)
 

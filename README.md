@@ -1,5 +1,7 @@
 # ModelGate: a model serving and A/B testing platform
 
+[![ci](https://github.com/iship-itb14/Model-serving-and-A-B-testing-platform/actions/workflows/ci.yml/badge.svg)](https://github.com/iship-itb14/Model-serving-and-A-B-testing-platform/actions/workflows/ci.yml)
+
 ModelGate lets a data scientist upload a trained model (scikit-learn, XGBoost or ONNX), deploy it
 behind one stable prediction URL, run several versions side by side with a live-adjustable traffic
 split, log every prediction, and see per-version volume, latency, accuracy with a significance
@@ -20,6 +22,7 @@ pipeline, analytics, dashboard). CSCI 5253, CU Boulder.
 6. [Results against the success metrics](#6-results)
 7. [Design decisions and deviations from the proposal](#7-design-decisions-and-deviations-from-the-proposal)
 8. [Limitations and what still needs verifying on GCP](#8-limitations-and-what-still-needs-verifying-on-gcp)
+9. [Data](#9-data)
 
 ---
 
@@ -50,7 +53,7 @@ flowchart LR
 Only the router, Redis and one serving pod are on the request path. Logging is asynchronous and
 never blocks a response.
 
-**The three flows** (proposal Section 5) map to the code like this:
+**The three flows** from the project proposal map to the code like this:
 
 | Flow | Where |
 |---|---|
@@ -58,7 +61,7 @@ never blocks a response.
 | B. Predict: Redis split → weighted choice → forward → respond with `request_id` → publish log | `router/app.py`, `router/selection.py`, `common/keys.py` (`ROUTE_LUA`) |
 | C. Analyze: consumer validates and inserts, then acks; `/feedback` labels; drift job (KS / χ² / PSI); A/B job (z-test); dashboard | `consumer/processor.py`, `analytics/*.py`, `dashboard/*.py` |
 
-**The seven datacenter components** (proposal Section 7): RPC/REST (FastAPI everywhere, httpx between
+**The seven datacenter components** the course asks for: RPC/REST (FastAPI everywhere, httpx between
 router and pods) · containers (one Deployment per model version on GKE) · message queue (Pub/Sub) ·
 message encoding (versioned Pydantic JSON schema, `common/schemas.py`) · database (PostgreSQL) ·
 key-value store (Redis) · storage service (Cloud Storage).
@@ -96,6 +99,16 @@ REST API below.
 ## 3. Running it
 
 Requires Python 3.11+ (images use 3.12).
+
+**Quick start** (the Makefile wraps the commands below):
+
+```bash
+make install        # pip install -e ".[dev]"
+make train          # trains v1 and v2 into artifacts/
+docker compose up -d postgres redis
+make test           # lint + unit + component + e2e
+make up             # full local stack (section 3b)
+```
 
 ### 3a. Tests (fastest way to see everything work)
 
@@ -217,14 +230,14 @@ become `"1"`) so accuracy does not depend on how a client typed the label.
 
 ## 6. Results
 
-Measured in this repository's environment: a 2-vCPU Linux sandbox running every component
-(client, router, serving processes, PostgreSQL, Redis) on the same machine. Full numbers are in
+Measured locally on a single 2-vCPU Linux machine running every component (client, router,
+serving processes, PostgreSQL, Redis) at once. GKE numbers are still to come (§8). Full numbers are in
 [`docs/RESULTS.md`](docs/RESULTS.md).
 
 | Success metric (proposal) | Target | Measured locally | Status |
 |---|---|---|---|
 | Deploy time, API call → first successful prediction | < 60 s | 1.35 s (v1), 1.37 s (v2) | Met locally; **re-measure on GKE** (§8) |
-| Latency added by the router | < 15 ms p95 | 2.8 ms p95 added end-to-end at concurrency 1; router's own time ≤ 2.5 ms p95 at every load level | Met |
+| Latency added by the router | < 15 ms p95 | 2.8 ms p95 added end-to-end at concurrency 1; router's own time ≤ 2.5 ms p95 at every load level | Met for the router itself. At concurrency 16 end-to-end p95 rises 26 ms, but that is queueing at the single saturated serving process, not router work ([details](docs/RESULTS.md#router-overhead-3000-requests-per-row-same-payloads-direct-vs-through-the-router)) |
 | Traffic split accuracy over 1,000 requests | within 2% | exactly 900/100 in 3 of 3 runs at 90/10; 8,500/8,500 at 50/50 | Met (exact by construction, §7.1) |
 | Prediction logs reaching the database | 100% | 17,000 / 17,000 predictions and 17,000 / 17,000 labels; no duplicates | Met (with the fake bus; see §8) |
 | Injected drift detected | within 3 runs | flagged on run **1** (PSI 0.27 → 0.98 → 1.23); 0 false alarms on clean traffic | Met |
@@ -288,14 +301,15 @@ Each change below fixes a problem found while building and testing against the p
 
 ## 8. Limitations and what still needs verifying on GCP
 
-This sandbox could not reach Docker Hub, the Pub/Sub emulator download, or a GCP project, so:
+So far everything has been run locally, without Docker, the real Pub/Sub emulator, or a GCP
+project. That leaves:
 
-* **Not executed here:** building the Docker images, `docker compose up`, the real Pub/Sub client
+* **Not yet run end to end:** building the Docker images, `docker compose up`, the real Pub/Sub client
   path (`common/queue.py`), `KubernetesDeployer` against a real cluster (its logic is unit-tested
   against mocked APIs, and its generated manifests pass `kubeconform`), and the `infra/gcp` scripts
   (all pass `shellcheck`; `k8s/` builds with kustomize and passes strict `kubeconform` validation).
   In tests, Pub/Sub is replaced by an in-process fake with the same at-least-once and redelivery
-  semantics. First steps on your side: `docker compose up --build`, then `infra/gcp/setup.sh`.
+  semantics. Next steps: `docker compose up --build`, then `infra/gcp/setup.sh`.
 * **Deploy time on Autopilot:** if no node has room, Autopilot provisions one first, which can take
   1–2 minutes and miss the 60 s target. Measure it on GKE. Mitigations: keep the cluster warm with
   a low-priority placeholder pod, or pre-pull the serving image.
@@ -309,4 +323,8 @@ This sandbox could not reach Docker Hub, the Pub/Sub emulator download, or a GCP
   are exposed only inside the cluster. The router is public; add Cloud Armor or IAP if needed.
 * **Redis Cluster:** the routing Lua script builds endpoint key names dynamically. That is fine on
   standalone Memorystore, but not valid on Redis Cluster.
-# Model-serving-and-A-B-testing-platform
+
+## 9. Data
+
+`data/telco_churn.csv` is IBM's Telco Customer Churn sample dataset (7,043 customers), the same data
+published on Kaggle as "Telco Customer Churn". It is used only to train the two demo models.
