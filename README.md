@@ -98,7 +98,12 @@ REST API below.
 
 ## 3. Running it
 
-Requires Python 3.11+ (images use 3.12).
+**Prerequisites:** Python 3.11+ (images use 3.12), Docker Desktop, and on macOS the OpenMP
+runtime XGBoost needs: `brew install libomp`. All Python dependencies are declared in
+`pyproject.toml`, grouped per service (`pip install -e ".[dev]"` installs everything).
+
+On macOS zsh, pasted lines containing `# comments` fail unless you run
+`setopt interactivecomments` (add it to `~/.zshrc` to make it permanent).
 
 **Quick start** (the Makefile wraps the commands below):
 
@@ -247,6 +252,20 @@ Offline, on the 2,113-row hold-out: v1 (logistic regression) 80.8% accuracy / 0.
 v2 (XGBoost, 400 trees, depth 6) 77.7% / 0.816. The deeper XGBoost overfits this small tabular
 dataset, which makes it a realistic "new version is worse" scenario for the A/B test and the
 rollback feature.
+
+### Dashboard
+
+Local Docker Compose run: 17,000 labeled requests at a 50/50 split, then the A/B and drift jobs.
+
+![A/B verdict, versions and live split editor](docs/images/overview.png)
+![Request volume and latency per version](docs/images/volume-latency.png)
+![Accuracy with 95% Wilson intervals, and per-feature drift tests](docs/images/accuracy-drift.png)
+![PSI per feature over successive drift-job runs](docs/images/drift-psi.png)
+
+The drift table shows the decision rule at work. With 17,000 rows, chi-square flags
+`StreamingTV` (p ≈ 0) even though its distribution barely moved (PSI 0.005), so the
+feature is correctly *not* marked as drifted. On this laptop every service shares one CPU,
+so latency here is dominated by queueing, not model or router time.
 
 ## 7. Design decisions and deviations from the proposal
 
