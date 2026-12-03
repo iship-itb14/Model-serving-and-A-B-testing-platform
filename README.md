@@ -212,7 +212,7 @@ become `"1"`) so accuracy does not depend on how a client typed the label.
 |---|---|---|
 | 1. Unit (pytest) | version selection (weights, 0% never chosen, exact blocks, sticky); schema validation; model loading for all three formats including ONNX-vs-sklearn parity on 300 real rows; drift statistics on synthetic distributions with known answers; z-test and Wilson CI against hand-computed values and statsmodels; power calculation (checked by Monte Carlo); K8s deployer against mocked APIs | `tests/unit` (94 tests) |
 | 2. Component with stand-ins | consumer with fake Pub/Sub + real PostgreSQL (ack-after-commit, duplicates, dead-letter, DB outage, consumer killed before commit); management API with real serving processes (upload validation, lifecycle, failed deploys, self-test, Redis-flush recovery, crashed-pod healing); router with real Redis + serving (logging, live split change, 1,000-request split, error paths, retry, sticky) | `tests/component` (26 tests) |
-| 3. End-to-end replay | full platform; replay set as live traffic + feedback; checks log completeness, split, A/B verdict vs offline, drift detection + no false alarms, auto-rollback | `tests/e2e` (5 tests) |
+| 3. End-to-end replay | full platform; replay set as live traffic + feedback; checks log completeness, split, A/B verdict vs offline, drift detection + no false alarms, auto-rollback | `tests/e2e` (6 tests) |
 | 4. Load and failure | Locust step load; router-overhead benchmark; serving process killed under load | `loadtest/`, `modelgate.tools.bench` |
 
 ## 6. Results
